@@ -1,0 +1,6 @@
+{
+  "name": "Hệ Thống Nhập Điểm Thi – Thống Kê – Kết Chuyển Điểm Theo Danh Sách Lớp",
+  "description": "Ứng dụng quản lý nhập điểm theo phòng thi, thống kê phân loại 6 khoảng điểm và đối chiếu 4 trường thông tin bắt buộc để kết chuyển điểm về danh sách lớp THCS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
