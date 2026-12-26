@@ -9,6 +9,8 @@ import {
   Search,
   Unlock,
   FileSpreadsheet,
+  Save,
+  Eraser,
 } from 'lucide-react';
 import { AppDatabaseState } from '../types/exam';
 import {
@@ -37,6 +39,12 @@ interface ScoreEntryViewProps {
     roomName: string;
     locked: boolean;
   }) => void;
+  onClearScores: (params: {
+    batchId: string;
+    subjectId: string;
+    studentIds: string[];
+  }) => number;
+  onSaveNow: () => boolean;
   onUpdateManagerPin: (newPin: string) => void;
   onNavigate: (tab: string) => void;
 }
@@ -47,6 +55,8 @@ export const ScoreEntryView: React.FC<ScoreEntryViewProps> = ({
   onSelectBatch,
   onSelectSubject,
   onUpdateScore,
+  onClearScores,
+  onSaveNow,
   onToggleRoomLock,
   onUpdateManagerPin,
   onNavigate,
@@ -154,6 +164,68 @@ export const ScoreEntryView: React.FC<ScoreEntryViewProps> = ({
       setGradeFilter('ALL');
     }
   }, [gradesInSelectedRoom, gradeFilter]);
+
+  // Trạng thái nút "Lưu điểm" và "Xóa điểm"
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [confirmClearScores, setConfirmClearScores] = useState(false);
+
+  useEffect(() => {
+    setConfirmClearScores(false);
+  }, [selectedRoom, scoreKey]);
+
+  useEffect(() => {
+    if (!saveNotice) return;
+    const timer = setTimeout(() => setSaveNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [saveNotice]);
+
+  // Số học sinh đã có điểm trong phạm vi đang chọn (1 phòng hoặc tất cả phòng)
+  const scoredCountInScope = useMemo(
+    () =>
+      roomStudentsOnly.filter((st) => {
+        const sc = currentScoresMap[st.id];
+        return sc !== null && sc !== undefined && Number.isFinite(sc);
+      }).length,
+    [roomStudentsOnly, currentScoresMap]
+  );
+
+  const handleSaveNowClick = () => {
+    const ok = onSaveNow();
+    const gio = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    setSaveNotice(
+      ok
+        ? `Đã lưu ${scoredCountInScope} điểm lúc ${gio}${
+            selectedRoom === 'ALL' ? ' (tất cả phòng)' : ` (Phòng ${selectedRoom})`
+          }.`
+        : 'LOI_LUU'
+    );
+  };
+
+  const handleClearScoresClick = () => {
+    if (!confirmClearScores) {
+      setConfirmClearScores(true);
+      return;
+    }
+    setConfirmClearScores(false);
+    if (!activeBatch || !activeSubject) return;
+
+    // Bỏ qua học sinh thuộc phòng đã khóa điểm
+    const ids = roomStudentsOnly
+      .filter((st) => !db.lockedRooms[`${activeBatch.id}__${activeSubject.id}__${st.room}`])
+      .map((st) => st.id);
+
+    const soDaXoa = onClearScores({
+      batchId: activeBatch.id,
+      subjectId: activeSubject.id,
+      studentIds: ids,
+    });
+    const soBoQua = roomStudentsOnly.length - ids.length;
+    setSaveNotice(
+      `Đã xóa ${soDaXoa} điểm môn ${activeSubject.name}` +
+        (selectedRoom === 'ALL' ? ' của tất cả phòng' : ` của Phòng ${selectedRoom}`) +
+        (soBoQua > 0 ? ` · Bỏ qua ${soBoQua} HS thuộc phòng đã khóa.` : '.')
+    );
+  };
 
   // Danh sách học sinh hiển thị trong bảng nhập điểm (giữ nguyên thứ tự gốc)
   const displayedStudents = useMemo(() => {
@@ -395,8 +467,74 @@ export const ScoreEntryView: React.FC<ScoreEntryViewProps> = ({
               <FileSpreadsheet className="w-3.5 h-3.5 text-blue-700" />
               Xuất bảng điểm phòng
             </button>
+            <button
+              type="button"
+              onClick={handleSaveNowClick}
+              className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 border border-blue-700 rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Lưu điểm
+            </button>
+            {confirmClearScores ? (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-red-50 border border-red-300 rounded-lg">
+                <span className="text-xs font-semibold text-red-700">
+                  Xóa {scoredCountInScope} điểm{' '}
+                  {selectedRoom === 'ALL' ? 'tất cả phòng' : `Phòng ${selectedRoom}`}?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearScoresClick}
+                  className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                >
+                  Xóa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearScores(false)}
+                  className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClearScoresClick}
+                disabled={scoredCountInScope === 0}
+                className="px-3.5 py-1.5 text-xs font-semibold text-red-700 bg-white hover:bg-red-50 border border-red-300 rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                Xóa điểm
+              </button>
+            )}
           </div>
         </div>
+
+        {saveNotice && (
+          <div
+            className={`px-3.5 py-2 rounded-lg border text-xs font-medium flex items-center gap-2 ${
+              saveNotice === 'LOI_LUU'
+                ? 'bg-red-50 border-red-300 text-red-800'
+                : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+            }`}
+          >
+            {saveNotice === 'LOI_LUU' ? (
+              <>
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+                <span>
+                  Trình duyệt không cho lưu dữ liệu trên máy này. Điểm vẫn dùng được trong phiên làm
+                  việc, nhưng sẽ mất khi đóng trình duyệt — hãy bấm{' '}
+                  <strong>Xuất bảng điểm phòng</strong> để giữ lại.
+                </span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{saveNotice}</span>
+              </>
+            )}
+          </div>
+        )}
 
         {showChangePinModal && (
           <form

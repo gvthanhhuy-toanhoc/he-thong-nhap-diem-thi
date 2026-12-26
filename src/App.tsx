@@ -164,6 +164,58 @@ export default function App() {
     }));
   };
 
+  // Lưu ngay xuống bộ nhớ trình duyệt (ngoài cơ chế tự lưu sau mỗi thay đổi)
+  const handleSaveNow = (): boolean => saveDatabaseToLocalStorage(db);
+
+  // Xóa điểm hàng loạt của các học sinh được chọn (1 phòng hoặc toàn bộ phòng)
+  const handleClearScores = (params: {
+    batchId: string;
+    subjectId: string;
+    studentIds: string[];
+  }): number => {
+    const { batchId, subjectId, studentIds } = params;
+    let clearedCount = 0;
+    setDb((prev) => {
+      const key = `${batchId}__${subjectId}`;
+      const existingMap = prev.scoresByBatchSubject[key] || {};
+      const nextMap = { ...existingMap };
+      const subject = prev.subjects.find((s) => s.id === subjectId);
+      const newLogs: ScoreEditLogEntry[] = [];
+
+      for (const studentId of studentIds) {
+        const oldScore = existingMap[studentId] ?? null;
+        if (oldScore === null || oldScore === undefined) continue;
+        nextMap[studentId] = null;
+        clearedCount += 1;
+        const student = prev.roomStudents.find((s) => s.id === studentId);
+        if (student && subject) {
+          newLogs.push({
+            id: `edit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            batchId,
+            subjectId,
+            subjectName: subject.name,
+            room: student.room,
+            sbd: student.sbd,
+            studentName: student.fullName,
+            oldScore,
+            newScore: null,
+            action: 'XOA_DIEM',
+          });
+        }
+      }
+
+      if (clearedCount === 0) return prev;
+
+      return {
+        ...prev,
+        scoresByBatchSubject: { ...prev.scoresByBatchSubject, [key]: nextMap },
+        scoreEditLogs: [...newLogs, ...prev.scoreEditLogs].slice(0, 300),
+      };
+    });
+    return clearedCount;
+  };
+
   const handleUpdateScore = (params: {
     batchId: string;
     subjectId: string;
@@ -420,6 +472,8 @@ export default function App() {
               onSelectBatch={handleSelectBatch}
               onSelectSubject={handleSelectSubject}
               onUpdateScore={handleUpdateScore}
+              onClearScores={handleClearScores}
+              onSaveNow={handleSaveNow}
               onToggleRoomLock={handleToggleRoomLock}
               onUpdateManagerPin={handleUpdateManagerPin}
               onNavigate={(tab) => setActiveTab(tab as NavTabId)}

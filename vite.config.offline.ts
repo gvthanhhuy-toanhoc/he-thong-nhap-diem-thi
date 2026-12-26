@@ -10,8 +10,8 @@ export default defineConfig(() => {
       outDir: 'dist-offline',
       assetsInlineLimit: 100000000,
       cssCodeSplit: false,
-      rollupOptions: {output: {format: 'iife', inlineDynamicImports: true}},
-      rolldownOptions: {output: {format: 'iife', inlineDynamicImports: true}},
+      rollupOptions: {output: {format: 'iife' as const, inlineDynamicImports: true}},
+      rolldownOptions: {output: {format: 'iife' as const, inlineDynamicImports: true}},
     },
     plugins: [react(), tailwindcss()],
     resolve: {
